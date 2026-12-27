@@ -1,0 +1,105 @@
+"""Aggregate-only comparison of five recorded diagnostic groups in a fixed workbook."""
+import argparse
+import json
+from pathlib import Path
+
+import openpyxl
+import pandas as pd
+from sklearn.dummy import DummyClassifier
+from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, balanced_accuracy_score, confusion_matrix, f1_score
+from sklearn.model_selection import StratifiedKFold, cross_val_score
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+LABELS = ["CN", "SMC", "EMCI", "LMCI", "AD"]
+STRUCTURE = ["Age", "Ventricles", "Hippocampus", "WholeBrain", "Entorhinal", "Fusiform",
+             "MidTemp", "Intra cranial volume"]
+COGNITION = ["CDRSB", "ADAS11", "ADAS13", "MMSE", "RAVLT_immediate", "RAVLT_learning",
+             "RAVLT_forgetting", "RAVLT_perc_forgetting"]
+FILE = Path("CSI_7_MAL_2324_CW_resit_data.xlsx")
+
+
+def join(tables):
+    combined = None
+    for frame in tables:
+        if frame.RID.isna().any() or not frame.RID.is_unique:
+            raise ValueError("Expected one row per participant per sheet")
+        table = frame.set_index("RID")
+        if not table.Test_data.isin([0,1]).all():
+            raise ValueError("Unknown partition")
+        if combined is None:
+            combined = table
+        else:
+            if not table.Test_data.sort_index().equals(combined.Test_data.sort_index()):
+                raise ValueError("Participant sets or partition flags disagree")
+            combined = combined.join(table.drop(columns="Test_data"), validate="one_to_one")
+    if not combined.Diagnosis.isin(LABELS).all():
+        raise ValueError("Missing or unexpected target")
+    return combined
+
+
+def read(path):
+    book = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    try:
+        frames = []
+        for sheet, n, fields in [("Diagnosis target",3,["Diagnosis"]),
+                                 ("Data",16,STRUCTURE), ("Cognitive score",10,COGNITION)]:
+            rows = book[sheet].iter_rows(values_only=True,max_col=n)
+            frame = pd.DataFrame(rows_from(rows), columns=None)
+            frames.append(frame[["RID","Test_data",*fields]])
+        return join(frames)
+    finally:
+        book.close()
+
+
+def rows_from(rows):
+    columns = next(rows)
+    for row in rows:
+        if any(v is not None for v in row):
+            yield dict(zip(columns,row,strict=True))
+
+
+def pipeline(c):
+    return make_pipeline(SimpleImputer(strategy="median"), StandardScaler(),
+                         LogisticRegression(C=c, class_weight="balanced", max_iter=2000))
+
+
+def stats(y, prediction):
+    cm = confusion_matrix(y, prediction, labels=LABELS)
+    return dict(accuracy=round(accuracy_score(y,prediction),4),
+                balanced_accuracy=round(balanced_accuracy_score(y,prediction),4),
+                macro_f1=round(f1_score(y,prediction,average="macro",zero_division=0),4),
+                recall=dict(zip(LABELS,(cm.diagonal()/cm.sum(axis=1)).round(4).tolist())),
+                confusion=cm.tolist())
+
+
+def evaluate(frame):
+    train, test = frame[frame.Test_data==0], frame[frame.Test_data==1]
+    y, target = train.Diagnosis, test.Diagnosis
+    if set(y)!=set(LABELS) or set(target)!=set(LABELS):
+        raise ValueError("Expected all groups in both partitions")
+    baseline = DummyClassifier(strategy="most_frequent").fit(train[["Age"]],y)
+    results = {"majority":stats(target,baseline.predict(test[["Age"]]))}
+    folds = StratifiedKFold(n_splits=5,shuffle=True,random_state=47)
+    for name,fields in (("structural",STRUCTURE), ("with_cognition",STRUCTURE+COGNITION)):
+        x = train[fields].apply(pd.to_numeric,errors="raise")
+        grid = {c:float(cross_val_score(pipeline(c),x,y,scoring="balanced_accuracy",
+                                        cv=folds,error_score="raise",n_jobs=1).mean())
+                for c in (.01,.1,1.,10.)}
+        best = max(grid,key=grid.get)
+        model = pipeline(best).fit(x,y)
+        results[name] = dict(C=best,train_cv={str(k):round(v,4) for k,v in grid.items()},
+                             **stats(target,model.predict(test[fields])))
+    return dict(training=len(train),evaluation=len(test),labels=LABELS,results=results)
+
+
+if __name__ == "__main__":
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--workbook",type=Path,default=FILE)
+    args=parser.parse_args()
+    report=evaluate(read(args.workbook))
+    Path("results.json").write_text(json.dumps(report,indent=2)+"\n")
+    for name, result in report["results"].items():
+        print(name, result["accuracy"], result["balanced_accuracy"], result["macro_f1"])
