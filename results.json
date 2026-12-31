@@ -170,5 +170,48 @@
         ]
       ]
     }
+  },
+  "paired_change": {
+    "groups": {
+      "CN": {
+        "n": 84,
+        "gained": 14,
+        "lost": 5,
+        "recall_change": 0.1071
+      },
+      "SMC": {
+        "n": 16,
+        "gained": 1,
+        "lost": 2,
+        "recall_change": -0.0625
+      },
+      "EMCI": {
+        "n": 63,
+        "gained": 26,
+        "lost": 5,
+        "recall_change": 0.3333
+      },
+      "LMCI": {
+        "n": 122,
+        "gained": 38,
+        "lost": 5,
+        "recall_change": 0.2705
+      },
+      "AD": {
+        "n": 62,
+        "gained": 24,
+        "lost": 0,
+        "recall_change": 0.3871
+      }
+    },
+    "gained": 103,
+    "lost": 17,
+    "balanced_accuracy_change": 0.2071,
+    "interval_95": [
+      0.1432,
+      0.2693
+    ],
+    "draws": 5000,
+    "seed": 47
   }
 }

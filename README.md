@@ -12,6 +12,12 @@ How much does performance change when the model is given cognitive assessment sc
 
 The cognitive model identifies 54 of 62 AD records but only 3 of 16 SMC records. Small groups make estimates unstable. Cognitive tests may be part of the diagnostic process itself. Treat the second model as a sensitivity check on label overlap. There is no independent clinical validation and the coursework data has been explored previously.
 
+## Who changed groups?
+
+On the same 347 held-out participants, adding cognitive scores corrected **103** errors and introduced **17**. Balanced accuracy increased by **20.71 percentage points** (95% paired bootstrap interval **14.32–26.93**). Results differed by group. For SMC, one record moved from wrong to correct and two moved the other way.
+
+The [aggregate report](results.json) includes gains, losses and changes in recall for all five groups. Each of 5,000 seeded draws resamples the paired correctness differences within each group. Group counts stay fixed and each group carries equal weight. This measures test-sample variation with the models held fixed. The interval does not account for training variation or possible overlap between cognitive tests and the labels.
+
 ## Evaluation
 
 The workbook supplies 1,390 training records and 347 evaluation records through Test_data. One record per participant is required in every sheet. The script checks exact ID sets and matching partition flags before a one-to-one join. Its explicit feature lists exclude RID, split flags, diagnosis, FDG_PET and unreviewed columns.

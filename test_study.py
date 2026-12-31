@@ -25,3 +25,20 @@ class StudyTests(unittest.TestCase):
         model=pipeline(1).fit(pd.DataFrame({"x":[1.,2.,3.,None]}),[0,1,1,0])
         self.assertEqual(model[0].statistics_[0],2.)
         self.assertEqual(stats(LABELS,LABELS)["macro_f1"],1.)
+
+    def test_paired_changes_preserve_class_sizes_and_direction(self):
+        from study import paired_change
+        y = LABELS + ["AD"] * 5
+        changed = y.copy()
+        changed[0] = "AD"
+        result = paired_change(y, changed, y)
+        self.assertEqual(result["interval_95"], [.2, .2])
+        self.assertEqual(result["gained"], 1)
+        self.assertEqual(result["groups"]["AD"]["n"], 6)
+        self.assertEqual(paired_change(y, y, changed)["lost"], 1)
+        with self.assertRaises(ValueError):
+            paired_change(y, y, y[:-1])
+
+    def test_identical_predictions_have_zero_uncertainty_in_the_difference(self):
+        from study import paired_change
+        self.assertEqual(paired_change(LABELS, LABELS, LABELS)["interval_95"], [0, 0])
